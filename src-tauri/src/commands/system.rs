@@ -48,3 +48,33 @@ pub fn get_lucky_today() -> u8 {
 pub async fn server_query(addr_str: &str) -> Result<(McPingResult, u128), String> {
     mcping::server_query(addr_str).await
 }
+
+const MAX_TEXT_FILE_BYTES: usize = 4 * 1024 * 1024;
+
+#[tauri::command]
+pub async fn save_text_file(path: std::path::PathBuf, content: String) -> Result<(), String> {
+    if content.len() > MAX_TEXT_FILE_BYTES {
+        return Err("File content exceeds the 4 MiB limit".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        std::fs::write(&path, content).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn read_text_file(path: std::path::PathBuf) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let metadata = std::fs::metadata(&path).map_err(|error| error.to_string())?;
+        if metadata.len() as usize > MAX_TEXT_FILE_BYTES {
+            return Err("File exceeds the 4 MiB limit".into());
+        }
+        std::fs::read_to_string(&path).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}

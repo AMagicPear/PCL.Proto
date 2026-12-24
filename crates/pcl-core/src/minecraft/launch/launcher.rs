@@ -414,7 +414,9 @@ impl LaunchOption {
         {
             // LWJGL 3 requests its main-thread mode in version metadata; LWJGL 2 uses AWT.
             args.push("-Xdock:name=Minecraft".to_string());
-            // TODO: 图标路径需要从 assets 中获取
+            if let Some(icon) = self.macos_dock_icon() {
+                args.push(format!("-Xdock:icon={}", icon.display()));
+            }
         }
         // native libraries path
         let natives_path = &self.natives_path.display();
@@ -433,6 +435,34 @@ impl LaunchOption {
         ));
         args.extend(self.agent_arguments()?);
         Ok(args)
+    }
+
+    /// 从资源索引解析 macOS Dock 图标（`icons/minecraft.icns`）。
+    #[cfg(target_os = "macos")]
+    fn macos_dock_icon(&self) -> Option<std::path::PathBuf> {
+        let index_id = self.version_details.asset_index.id.trim();
+        if index_id.is_empty()
+            || index_id.contains('/')
+            || index_id.contains('\\')
+            || index_id.contains("..")
+        {
+            return None;
+        }
+        let assets_dir = self.game_instance.global_dir.join("assets");
+        let content = std::fs::read_to_string(
+            assets_dir.join("indexes").join(format!("{index_id}.json")),
+        )
+        .ok()?;
+        let parsed: serde_json::Value = serde_json::from_str(&content).ok()?;
+        let objects = parsed.get("objects")?.as_object()?;
+        let hash = ["icons/minecraft.icns", "minecraft/icons/minecraft.icns"]
+            .into_iter()
+            .find_map(|key| objects.get(key)?.get("hash")?.as_str())?;
+        if hash.len() < 2 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let icon = assets_dir.join("objects").join(&hash[..2]).join(hash);
+        icon.is_file().then_some(icon)
     }
 
     /// Java agents and JVM switches from the instance settings (CE order: agents last).

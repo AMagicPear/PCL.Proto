@@ -16,6 +16,7 @@ import {
 } from '@/api/pclLocale'
 import sideTip from '@/composables/sideTip'
 import { openExternal } from '@/util/externalLink'
+import { useInitializeAction } from '@/composables/navAction'
 const languageName = (key: string) =>
   new Intl.DisplayNames([key], { type: 'language' }).of(key) || key
 const languageOptions = computed(() => [
@@ -41,6 +42,11 @@ async function setLanguage(value?: string) {
     sideTip.show(pclText('Proto.Language.Failed', [String(error)]), 'warn')
   }
 }
+
+useInitializeAction('Setup.Left.Reset.Language.Message', async () => {
+  await setLanguage('auto')
+  setPclFormatLocale('auto')
+})
 </script>
 <template>
   <div class="pcl-page">

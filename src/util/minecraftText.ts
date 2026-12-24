@@ -42,16 +42,31 @@ type MotdStyle = {
   italic?: boolean
   underline?: boolean
   strikethrough?: boolean
+  obfuscated?: boolean
 }
 type MotdRun = MotdStyle & { text: string }
-// §k 混淆字符 CE 用 20ms 定时器滚动，这里按原样输出文本，未实现该动效。
+const obfuscatePool =
+  '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&*+?@~'
+
+export function obfuscateMinecraftText(text: string): string {
+  let out = ''
+  for (const ch of text) {
+    if (/\s/.test(ch)) {
+      out += ch
+    } else {
+      out += obfuscatePool[Math.floor(Math.random() * obfuscatePool.length)]
+    }
+  }
+  return out
+}
+
 export function renderMinecraftText(text: string, base: MotdStyle = {}): MotdRun[] {
   const runs: MotdRun[] = []
-  let { color, bold, italic, underline, strikethrough } = base
+  let { color, bold, italic, underline, strikethrough, obfuscated } = base
   let buffer = ''
   const flush = () => {
     if (!buffer) return
-    runs.push({ color, bold, italic, underline, strikethrough, text: buffer })
+    runs.push({ color, bold, italic, underline, strikethrough, obfuscated, text: buffer })
     buffer = ''
   }
   for (let i = 0; i < text.length; i++) {
@@ -62,7 +77,7 @@ export function renderMinecraftText(text: string, base: MotdStyle = {}): MotdRun
     }
     const code = text[i + 1].toLowerCase()
     // 未知样式码按原样保留文本，不改动当前样式，也不截断文本段。
-    if (!(code in motdColors) && !'lrondm'.includes(code)) {
+    if (!(code in motdColors) && !'klrondm'.includes(code)) {
       buffer += char
       continue
     }
@@ -70,12 +85,13 @@ export function renderMinecraftText(text: string, base: MotdStyle = {}): MotdRun
     flush()
     if (code === 'r') {
       color = undefined
-      bold = italic = underline = strikethrough = undefined
+      bold = italic = underline = strikethrough = obfuscated = undefined
     } else if (code in motdColors) {
       // CE 语义：颜色码清除当前格式，只保留颜色
       color = motdColors[code]
-      bold = italic = underline = strikethrough = undefined
-    } else if (code === 'l') bold = true
+      bold = italic = underline = strikethrough = obfuscated = undefined
+    } else if (code === 'k') obfuscated = true
+    else if (code === 'l') bold = true
     else if (code === 'o') italic = true
     else if (code === 'n') underline = true
     else if (code === 'm') strikethrough = true

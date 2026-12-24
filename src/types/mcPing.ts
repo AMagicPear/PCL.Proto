@@ -1,5 +1,6 @@
 export type ExtraItem =
-  string | { text: string; extra?: ExtraItem[]; bold?: boolean; color?: string }
+  | string
+  | { text: string; extra?: ExtraItem[]; bold?: boolean; color?: string; obfuscated?: boolean }
 
 export interface MCPingResult {
   version: {

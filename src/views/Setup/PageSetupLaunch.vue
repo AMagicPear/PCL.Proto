@@ -31,6 +31,7 @@ import { launchArgumentKeys } from '@/api/launchArguments'
 import { useLaunchArguments } from '@/composables/useLaunchArguments'
 import { invoke } from '@tauri-apps/api/core'
 import sourceDefaults from '@/assets/setting-defaults.json'
+import { useInitializeAction } from '@/composables/navAction'
 const props = defineProps<{ java32Bit?: boolean; memoryOverLimit?: boolean }>()
 const java = useJavaStore()
 const java32Bit = computed(
@@ -41,7 +42,7 @@ onMounted(() => {
     void java.load().catch((error) => console.warn('Unable to read Java memory limits', error))
 })
 const desktop = isTauri()
-const { values } = usePageSettings(
+const { values, reset } = usePageSettings(
   'PageSetupLaunch',
   {
     TextArgumentInfo: '',
@@ -266,6 +267,41 @@ async function loadPreferences() {
     preferencesError.value = String(error)
   }
 }
+useInitializeAction('Setup.Left.Reset.Launch.Message', async () => {
+  reset()
+  if (!desktop) return
+  await changeVisibility('4')
+  await changeIsolation('4')
+  if (infoReady.value) {
+    values.TextArgumentInfo = sourceDefaults.PageSetupLaunch.TextArgumentInfo
+    saveVersionInfo()
+  }
+  if (windowReady.value) {
+    hydratingWindow = true
+    values.ComboArgumentWindowType = '1'
+    values.TextArgumentWindowWidth = '854'
+    values.TextArgumentWindowHeight = '480'
+    hydratingWindow = false
+    applyWindowSettings()
+  }
+  if (argumentsReady.value) {
+    argumentJvm.value = sourceDefaults.PageSetupLaunch.TextAdvanceJvm
+    argumentGame.value = sourceDefaults.PageSetupLaunch.TextAdvanceGame
+    saveArguments()
+  }
+  if (preferencesReady.value) {
+    await changePreferences({
+      ip_stack: 1,
+      prelaunch_command: '',
+      prelaunch_wait: true,
+      disable_jlw: false,
+      disable_legacy_fix: false,
+      disable_lwjgl_unsafe_agent: false,
+      lock_memory: false,
+      process_priority: 1,
+    })
+  }
+})
 async function changePreferences(patch: Partial<LaunchPreferences>) {
   if (!preferencesReady.value) return
   Object.assign(preferences, patch)

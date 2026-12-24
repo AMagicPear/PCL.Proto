@@ -2,6 +2,9 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { pclText } from '@/api/pclLocale'
 import { popupNativeMenu } from '@/util/nativeMenu'
 import { showUnavailable } from '@/util/showUnavailable'
+import { copyToClipboard } from '@/util/clipboard'
+import { saveTextToFile } from '@/util/textFile'
+import sideTip from '@/composables/sideTip'
 import type { InstanceResourceEntry } from '@/api/instanceResources'
 
 export interface ResourceSelectionHost {
@@ -63,12 +66,42 @@ export function useResourceSelection(resources: ResourceSelectionHost) {
     if (entry) void resources.toggle(entry)
   }
 
+  function formatResourceEntry(entry: InstanceResourceEntry) {
+    const title = entry.displayName || entry.name
+    const version = entry.version ? ` (${entry.version})` : ''
+    const status = entry.enabled ? '' : ` [${pclText('Instance.Resource.Filter.Disabled')}]`
+    const file = entry.displayName && entry.displayName !== entry.name ? ` - ${entry.name}` : ''
+    return `${title}${version}${status}${file}`
+  }
+
+  async function exportInfo(defaultName: string) {
+    if (!resources.items.value.length) return
+    const content = resources.items.value.map(formatResourceEntry).join('\n')
+    try {
+      const saved = await saveTextToFile(content, {
+        title: pclText('Instance.Resource.ExportInfo'),
+        defaultPath: `${defaultName}.txt`,
+        filters: [{ name: 'Text', extensions: ['txt', 'md'] }],
+      })
+      if (saved) sideTip.show(pclText('Proto.Download.Saved', [`${defaultName}.txt`]), 'success')
+    } catch (error) {
+      sideTip.show(String(error), 'warn')
+    }
+  }
+
   function runSelection(action: string) {
     const chosen = selectedEntries.value
     if (action === 'Enable') void resources.setEnabled(chosen, true)
     else if (action === 'Disable') void resources.setEnabled(chosen, false)
     else if (action === 'Delete') void resources.remove(chosen)
-    else {
+    else if (action === 'Share') {
+      const text = chosen.map(formatResourceEntry).join('\n')
+      void copyToClipboard(
+        text,
+        pclText('Proto.Clipboard.CopySuccess'),
+        pclText('Proto.Clipboard.CopyFailed'),
+      )
+    } else {
       showUnavailable()
       return
     }
@@ -78,7 +111,7 @@ export function useResourceSelection(resources: ResourceSelectionHost) {
   function selectionDisabled(action: string) {
     if (action === 'Enable') return !selectedEntries.value.some((entry) => !entry.enabled)
     if (action === 'Disable') return !selectedEntries.value.some((entry) => entry.enabled)
-    return ['Update', 'Favorites', 'Share'].includes(action)
+    return ['Update', 'Favorites'].includes(action)
   }
 
   return {
@@ -89,6 +122,7 @@ export function useResourceSelection(resources: ResourceSelectionHost) {
     chooseSort,
     select,
     toggleItem,
+    exportInfo,
     runSelection,
     selectionDisabled,
   }

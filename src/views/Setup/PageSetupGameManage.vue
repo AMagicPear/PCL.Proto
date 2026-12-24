@@ -19,8 +19,9 @@ import {
 import { isTauri } from '@tauri-apps/api/core'
 import { onScopeDispose, ref, watch } from 'vue'
 import sideTip from '@/composables/sideTip'
+import { useInitializeAction } from '@/composables/navAction'
 const desktop = isTauri()
-const { values } = usePageSettings(
+const { values, reset } = usePageSettings(
   'PageSetupGameManage',
   {
     ComboDownloadHttpMode: '0',
@@ -72,6 +73,20 @@ onScopeDispose(() => {
     clearTimeout(timer)
     applyDownloadSettings()
   }
+})
+useInitializeAction('Setup.Left.Reset.GameManage.Message', async () => {
+  reset()
+  changeGameUpdateNotice(true)
+  if (!desktop || !ready.value) return
+  const defaults = downloadSettings({})
+  hydrating = true
+  Object.assign(values, downloadSettingValues(defaults))
+  hydrating = false
+  clearTimeout(timer)
+  timer = undefined
+  await downloadSettingsStorage.write(defaults).catch((error) => {
+    sideTip.show(String(error), 'warn')
+  })
 })
 </script>
 <template>

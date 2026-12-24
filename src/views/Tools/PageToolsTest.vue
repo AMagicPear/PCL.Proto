@@ -45,6 +45,153 @@ async function showLuck() {
     sideTip.show(pclText('Proto.Tools.LuckFailed', [String(err)]), 'warn')
   }
 }
+
+async function showLaunchCount() {
+  if (!isTauri()) return sideTip.show(pclText('Proto.Desktop.Download'), 'warn')
+  try {
+    const count = await invoke<number>('get_total_launch_count')
+    await useModal().alert({
+      title: pclText('Tools.Test.LaunchCount.Title'),
+      content: pclText('Tools.Test.LaunchCount.Message', [count]),
+    })
+  } catch (err) {
+    sideTip.show(String(err), 'warn')
+  }
+}
+
+const achievementPreviewUrl = ref<string>()
+const achievementBusy = ref(false)
+function buildAchievementUrl(): string | undefined {
+  const escapePart = (value: unknown) =>
+    String(value ?? '')
+      .trim()
+      .replace(/ /g, '..')
+  const item = escapePart(values.AchievementBlockTextBox)
+  const title = escapePart(values.AchievementTitleTextBox)
+  const line1 = escapePart(values.AchievementString1TextBox)
+  const line2 = escapePart(values.AchievementString2TextBox)
+  if (!item || !title || !line1) {
+    sideTip.show(pclText('Tools.Test.Achievement.InvalidId'), 'warn')
+    return undefined
+  }
+  const encoded = [item, title, line1, ...(line2 ? [line2] : [])].map(encodeURIComponent).join('/')
+  return `https://minecraft-api.com/api/achivements/${encoded}`
+}
+function previewAchievement() {
+  const url = buildAchievementUrl()
+  if (!url) return
+  achievementPreviewUrl.value = url
+}
+function handleAchievementError() {
+  achievementPreviewUrl.value = undefined
+  sideTip.show(pclText('Tools.Test.Achievement.FetchFailed'), 'warn')
+}
+async function saveAchievement() {
+  if (achievementBusy.value) return
+  const url = buildAchievementUrl()
+  if (!url) return
+  if (!isTauri()) return sideTip.show(pclText('Proto.Desktop.Download'), 'warn')
+  const title = String(values.AchievementTitleTextBox || '').trim() || 'Achievement'
+  const destination = await save({
+    title: pclText('Tools.Test.Achievement.Save'),
+    defaultPath: `${title}.png`,
+    filters: [{ name: 'PNG', extensions: ['png'] }],
+  })
+  if (!destination) return
+  achievementBusy.value = true
+  try {
+    await useTaskManager().downloadCustom(`${title}.png`, url, destination)
+    sideTip.show(pclText('Tools.Test.Achievement.Saved'), 'success')
+  } catch (error) {
+    if (!isTaskCancelled(error)) sideTip.show(pclText('Tools.Test.Achievement.FetchFailed'), 'warn')
+  } finally {
+    achievementBusy.value = false
+  }
+}
+
+const avatarInput = ref<HTMLInputElement>()
+const avatarSkinImage = ref<HTMLImageElement>()
+const avatarPreviewUrl = ref<string>()
+const avatarSaving = ref(false)
+function currentHeadSize() {
+  return [64, 96, 128][Number(values.CmbHeadSize)] ?? 64
+}
+function renderAvatarPreview() {
+  const img = avatarSkinImage.value
+  if (!img) return
+  const size = currentHeadSize()
+  const scale = Math.max(1, Math.floor(img.naturalWidth / 64))
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.imageSmoothingEnabled = false
+  const inner = size - size / 8
+  const offset = size / 16
+  ctx.drawImage(img, 8 * scale, 8 * scale, 8 * scale, 8 * scale, offset, offset, inner, inner)
+  if (img.naturalWidth >= 64 && img.naturalHeight >= 32) {
+    ctx.drawImage(img, 40 * scale, 8 * scale, 8 * scale, 8 * scale, 0, 0, size, size)
+  }
+  avatarPreviewUrl.value = canvas.toDataURL('image/png')
+}
+watch(() => values.CmbHeadSize, renderAvatarPreview)
+function selectAvatarSkin() {
+  avatarInput.value?.click()
+}
+function handleAvatarFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const objectUrl = URL.createObjectURL(file)
+  const img = new Image()
+  img.onload = () => {
+    URL.revokeObjectURL(objectUrl)
+    if (img.naturalWidth !== img.naturalHeight || img.naturalWidth < 64) {
+      avatarSkinImage.value = undefined
+      avatarPreviewUrl.value = undefined
+      sideTip.show(pclText('Tools.Test.Avatar.InvalidSize'), 'warn')
+      return
+    }
+    avatarSkinImage.value = img
+    renderAvatarPreview()
+    sideTip.show(pclText('Tools.Test.Avatar.Generated'), 'success')
+  }
+  img.onerror = () => {
+    URL.revokeObjectURL(objectUrl)
+    avatarSkinImage.value = undefined
+    avatarPreviewUrl.value = undefined
+    sideTip.show(pclText('Tools.Test.Avatar.InvalidSize'), 'warn')
+  }
+  img.src = objectUrl
+}
+async function saveAvatar() {
+  if (avatarSaving.value) return
+  const url = avatarPreviewUrl.value
+  if (!url) {
+    sideTip.show(pclText('Tools.Test.Avatar.SelectFirst'), 'warn')
+    return
+  }
+  avatarSaving.value = true
+  try {
+    if (isTauri()) {
+      if (await saveSkinToFile(url, 'Head', pclText('Tools.Test.Avatar.Save'))) {
+        sideTip.show(pclText('Tools.Test.Avatar.Saved'), 'success')
+      }
+    } else {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'Head.png'
+      link.click()
+      sideTip.show(pclText('Tools.Test.Avatar.Saved'), 'success')
+    }
+  } catch (error) {
+    sideTip.show(pclText('Tools.Test.Avatar.GenerateFailed', [String(error)]), 'warn')
+  } finally {
+    avatarSaving.value = false
+  }
+}
 async function loadSkin() {
   if (loadingSkin.value || savingSkin.value) return
   const name = String(values.TextSkinID || '').trim()
@@ -176,7 +323,7 @@ async function openDownloadFolder() {
           @click="showUnavailable"
           >{{ pclText('Tools.Test.Shortcut.Title') }}</PButton
         >
-        <PButton style="min-width: 120px" @click="showUnavailable">{{
+        <PButton style="min-width: 120px" @click="showLaunchCount">{{
           pclText('Tools.Test.LaunchCount.Title')
         }}</PButton>
       </div>
@@ -370,11 +517,23 @@ async function openDownloadFolder() {
             v-model="values.AchievementString2TextBox"
           />
         </div>
+        <div v-if="achievementPreviewUrl" class="tool-preview-box">
+          <img
+            :src="achievementPreviewUrl"
+            :alt="pclText('Tools.Test.Achievement.Title')"
+            class="achievement-preview-img"
+            @error="handleAchievementError"
+          />
+        </div>
         <div class="pcl-button-row pcl-button-row-spaced pcl-button-row-centered">
-          <PButton style="width: 140px" @click="showUnavailable" type="tint">{{
-            pclText('Tools.Test.Achievement.Preview')
-          }}</PButton>
-          <PButton style="width: 140px" @click="showUnavailable">{{
+          <PButton
+            style="width: 140px"
+            :disabled="achievementBusy"
+            @click="previewAchievement"
+            type="tint"
+            >{{ pclText('Tools.Test.Achievement.Preview') }}</PButton
+          >
+          <PButton style="width: 140px" :disabled="achievementBusy" @click="saveAchievement">{{
             pclText('Tools.Test.Achievement.Save')
           }}</PButton>
         </div>
@@ -382,6 +541,13 @@ async function openDownloadFolder() {
     </PCard>
     <PCard :title="pclText('Tools.Test.Avatar.Title')" default-fold-status="fold">
       <div class="pcl-card-body">
+        <input
+          ref="avatarInput"
+          type="file"
+          accept="image/png"
+          hidden
+          @change="handleAvatarFileChange"
+        />
         <div
           style="
             margin: 0px 0px 10px 0px;
@@ -410,6 +576,13 @@ async function openDownloadFolder() {
             v-model="values.CmbHeadSize"
           />
         </div>
+        <div v-if="avatarPreviewUrl" class="tool-preview-box">
+          <img
+            :src="avatarPreviewUrl"
+            :alt="pclText('Tools.Test.Avatar.Title')"
+            class="avatar-preview-img"
+          />
+        </div>
         <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr)">
           <PButton
             style="
@@ -419,12 +592,13 @@ async function openDownloadFolder() {
               grid-row: 1 / span 1;
               grid-column: 2 / span 1;
             "
-            @click="showUnavailable"
+            @click="selectAvatarSkin"
             >{{ pclText('Tools.Test.Avatar.SelectSkin') }}</PButton
           >
           <PButton
             style="width: 140px; height: 35px; grid-row: 1 / span 1; grid-column: 3 / span 1"
-            @click="showUnavailable"
+            :disabled="avatarSaving"
+            @click="saveAvatar"
             >{{ pclText('Tools.Test.Avatar.Save') }}</PButton
           >
         </div>
@@ -518,6 +692,20 @@ async function openDownloadFolder() {
   .skin-preview-content {
     max-width: 160px;
   }
+}
+.tool-preview-box {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 6px;
+}
+.achievement-preview-img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+.avatar-preview-img {
+  image-rendering: pixelated;
+  border-radius: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
   .skin-layout,

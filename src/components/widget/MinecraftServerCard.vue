@@ -1,7 +1,7 @@
 <script lang="tsx" setup>
 import { pclText } from '@/api/pclLocale'
 import { pclImagePath } from '@/api/pclAssets'
-import { defineComponent, ref } from 'vue'
+import { defineComponent, onUnmounted, ref, watch } from 'vue'
 import PCard from './PCard.vue'
 import PTextBox from './PTextBox.vue'
 import PButton from './PButton.vue'
@@ -9,12 +9,48 @@ import type { MCPingResult, ExtraItem } from '@/types/mcPing'
 import { isTauri, invoke } from '@tauri-apps/api/core'
 import { error } from '@tauri-apps/plugin-log'
 import sideTip from '@/composables/sideTip'
-import { renderMinecraftText, minecraftTextColor, minecraftTextStyle } from '@/util/minecraftText'
+import {
+  renderMinecraftText,
+  minecraftTextColor,
+  minecraftTextStyle,
+  obfuscateMinecraftText,
+} from '@/util/minecraftText'
 
 defineProps<{ embedded?: boolean }>()
 const serverInput = ref<string>()
 const mcPingResult = ref<MCPingResult | null>()
 const latency = ref<number>()
+const obfuscateTick = ref(0)
+let obfuscateTimer: ReturnType<typeof setInterval> | undefined
+
+function hasObfuscated(item?: ExtraItem): boolean {
+  if (!item) return false
+  if (typeof item === 'string') return renderMinecraftText(item).some((run) => run.obfuscated)
+  if (item.obfuscated && item.text) return true
+  if (item.text && renderMinecraftText(item.text).some((run) => run.obfuscated)) return true
+  return Boolean(item.extra?.some((child) => hasObfuscated(child)))
+}
+
+function stopObfuscateTimer() {
+  if (obfuscateTimer !== undefined) {
+    clearInterval(obfuscateTimer)
+    obfuscateTimer = undefined
+  }
+}
+
+watch(
+  () => mcPingResult.value?.description,
+  (description) => {
+    stopObfuscateTimer()
+    if (hasObfuscated(description)) {
+      obfuscateTimer = setInterval(() => {
+        obfuscateTick.value++
+      }, 60)
+    }
+  },
+)
+
+onUnmounted(stopObfuscateTimer)
 /// 背景沿用 CE 的资源目录，不再额外打包一份副本。
 const serverBackground = `url("${pclImagePath(
   'images/Backgrounds/server_bg.png',
@@ -44,12 +80,15 @@ async function performQuery() {
 // render description recursively
 const DescriptionExtra = defineComponent(
   (props: { description: ExtraItem }) => {
-    return () =>
-      typeof props.description === 'string' ? (
+    return () => {
+      void obfuscateTick.value
+      const formatRun = (run: ReturnType<typeof renderMinecraftText>[number]) =>
+        run.obfuscated ? obfuscateMinecraftText(run.text) : run.text
+      return typeof props.description === 'string' ? (
         <span>
           {renderMinecraftText(props.description).map((run, index) => (
             <span key={index} style={minecraftTextStyle(run)}>
-              {run.text}
+              {formatRun(run)}
             </span>
           ))}
         </span>
@@ -62,13 +101,15 @@ const DescriptionExtra = defineComponent(
             renderMinecraftText(props.description.text, {
               color: minecraftTextColor(props.description.color),
               bold: props.description.bold,
+              obfuscated: props.description.obfuscated,
             }).map((run, index) => (
               <span key={index} style={minecraftTextStyle(run)}>
-                {run.text}
+                {formatRun(run)}
               </span>
             ))}
         </>
       )
+    }
   },
   { name: 'DescriptionExtra', props: ['description'] },
 )

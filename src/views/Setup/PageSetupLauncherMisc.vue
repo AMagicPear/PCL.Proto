@@ -22,8 +22,9 @@ import { availableOnPlatform } from '@/util/platform'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { useModal } from '@/composables/useModal'
+import { useInitializeAction } from '@/composables/navAction'
 import { reactive, ref } from 'vue'
-const { values } = usePageSettings(
+const { values, reset } = usePageSettings(
   'PageSetupLauncherMisc',
   {
     ComboSystemActivity: '0',
@@ -66,6 +67,20 @@ async function changePreferences(patch: Partial<SystemPreferences>) {
   }
 }
 if (desktop) void loadPreferences()
+useInitializeAction('Setup.Left.Reset.Misc.Message', async () => {
+  reset()
+  updateLogSlider(13)
+  if (proxyReady.value && !proxyBusy.value) {
+    proxyMode.value = 'system'
+    proxyAddress.value = undefined
+    proxyUsername.value = undefined
+    proxyPassword.value = undefined
+    await saveProxy()
+  }
+  if (desktop && preferencesReady.value) {
+    await changePreferences({ debug_mode: false, random_delay: false })
+  }
+})
 async function applyProxy() {
   await saveProxy()
   if (!proxyError.value) sideTip.show(pclText('Proto.Settings.ProxySaved'), 'success')

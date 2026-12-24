@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
-import { showUnavailable } from '@/util/showUnavailable'
 import { pclText } from '@/api/pclLocale'
 import { usePageSettings } from '@/composables/usePageSettings'
+import { useModal } from '@/composables/useModal'
 import PButton from '@/components/widget/PButton.vue'
 import PCard from '@/components/widget/PCard.vue'
 import PEmptyState from '@/components/widget/PEmptyState.vue'
@@ -75,10 +75,28 @@ const {
   chooseSort,
   select,
   toggleItem,
+  exportInfo,
   runSelection,
   selectionDisabled,
 } = useResourceSelection(resources)
 watch(selectedSave, () => selected.value.clear())
+
+function showDatapackInfo(id: string) {
+  const pack = datapacks.value.find((item) => item.id === id)
+  if (!pack) return
+  void useModal().alert({
+    title: pack.name,
+    content: [
+      pack.description,
+      pack.enabled
+        ? pclText('Instance.Resource.Filter.Enabled')
+        : pclText('Instance.Resource.Filter.Disabled'),
+      pack.id,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  })
+}
 
 const visibleDatapacks = computed(() => {
   const needle = query.value?.toLowerCase() ?? ''
@@ -127,7 +145,7 @@ const visibleDatapacks = computed(() => {
             }}</PButton>
             <PButton
               :title="pclText('Instance.Resource.Datapack.ExportInfo.ToolTip')"
-              @click="showUnavailable"
+              @click="() => exportInfo(`datapacks-${selectedSave || 'save'}`)"
               >{{ pclText('Instance.Resource.ExportInfo') }}</PButton
             >
           </div>
@@ -164,7 +182,7 @@ const visibleDatapacks = computed(() => {
               @select="(checked) => select(pack.id, checked)"
               @toggle="toggleItem(pack.id)"
               @open="resources.openFolder()"
-              @info="showUnavailable()"
+              @info="showDatapackInfo(pack.id)"
               @remove="
                 () => {
                   const entry = resources.items.value.find((item) => item.path === pack.id)

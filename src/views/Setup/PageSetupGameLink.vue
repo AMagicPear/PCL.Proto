@@ -9,8 +9,7 @@ import PHint from '@/components/widget/PHint.vue'
 import PLoading from '@/components/widget/PLoading.vue'
 import PTextBox from '@/components/widget/PTextBox.vue'
 import sideTip from '@/composables/sideTip'
-import { useModal } from '@/composables/useModal'
-import { useNavAction } from '@/composables/navAction'
+import { useInitializeAction } from '@/composables/navAction'
 import { pclText } from '@/api/pclLocale'
 import type { LinkProtocol, LinkSettings } from '@/api/link'
 import { useLinkStore, linkErrorMessage } from '@/stores/link'
@@ -74,27 +73,8 @@ function setProtocol(value?: string) {
   void save({ protocol })
 }
 
-async function reset() {
+useInitializeAction('Setup.Left.Reset.GameLink.Message', async () => {
   if (!loaded.value || link.busy.resetting) return
-  const modal = useModal()
-  if (modal.isOpen.value) return
-  const result = await modal.open({
-    title: pclText('Setup.Left.Reset.Title'),
-    content: pclText('Setup.Left.Reset.GameLink.Message'),
-    buttons: [
-      {
-        type: 'tint',
-        content: pclText('Common.Action.Confirm'),
-        operation: () => modal.close(true),
-      },
-      {
-        type: 'warn',
-        content: pclText('Common.Action.Cancel'),
-        operation: () => modal.close(false),
-      },
-    ],
-  })
-  if (!result.confirmed || link.busy.resetting) return
   editVersion++
   try {
     Object.assign(form, await link.resetSettings())
@@ -105,9 +85,7 @@ async function reset() {
   } catch (error) {
     sideTip.show(linkErrorMessage(error, 'Setup.GameLink.Error.InitFailed'), 'warn')
   }
-}
-
-useNavAction('initialize', reset)
+})
 
 onMounted(() => {
   void load()

@@ -43,6 +43,7 @@ const {
   chooseSort,
   select,
   toggleItem,
+  exportInfo,
   runSelection,
   selectionDisabled,
 } = useResourceSelection(resources)
@@ -200,7 +201,7 @@ const error = computed(() => resources.error.value)
                   {
                     id: 'BtnManageInfoExport',
                     key: 'Instance.Resource.ExportInfo',
-                    run: showUnavailable,
+                    run: () => void exportInfo(`${kind}-list`),
                   },
                 ]"
                 :key="action.id"

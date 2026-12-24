@@ -7,6 +7,8 @@ import { useSelectedInstance } from '@/stores/gameLaunch'
 import { pluginShowText, type pluginType } from '@/types/gameInfo'
 import { usePageSettings } from '@/composables/usePageSettings'
 import { useNavAction } from '@/composables/navAction'
+import sideTip from '@/composables/sideTip'
+import { readTextFromFile, saveTextToFile } from '@/util/textFile'
 import PButton from '@/components/widget/PButton.vue'
 import { FloatButtonType, usePageFloatButton } from '@/composables/useFloatButton'
 import PCard from '@/components/widget/PCard.vue'
@@ -39,6 +41,44 @@ function optionDescription(option: (typeof exportOptions)[number]) {
 function fillExportName() {
   if (!values.TextExportName && instance.instance_info?.name)
     values.TextExportName = instance.instance_info.name
+}
+const configFilters = [{ name: 'JSON', extensions: ['json'] }]
+async function exportConfig() {
+  const fileName = `${String(values.TextExportName || instance.instance_info?.name || 'export-config').trim()}.json`
+  try {
+    const saved = await saveTextToFile(JSON.stringify(values, null, 2), {
+      title: pclText('Instance.Export.Advanced.ExportConfig'),
+      defaultPath: fileName,
+      filters: configFilters,
+    })
+    if (saved) sideTip.show(pclText('Proto.Download.Saved', [fileName]), 'success')
+  } catch (error) {
+    sideTip.show(String(error), 'warn')
+  }
+}
+async function importConfig() {
+  try {
+    const raw = await readTextFromFile({
+      title: pclText('Instance.Export.Advanced.ImportConfig'),
+      filters: configFilters,
+    })
+    if (!raw) return
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Invalid export config JSON')
+    }
+    const editableKeys = Object.keys(defaults)
+    for (const key of editableKeys) {
+      if (!(key in parsed)) continue
+      const expectedType = typeof defaults[key as keyof typeof defaults]
+      if (typeof parsed[key] === expectedType) {
+        ;(values as Record<string, unknown>)[key] = parsed[key]
+      }
+    }
+    sideTip.show(pclText('Common.Action.Success'), 'success')
+  } catch (error) {
+    sideTip.show(String(error), 'warn')
+  }
 }
 const visibleOptions = computed(() =>
   exportOptions.filter(
@@ -151,11 +191,11 @@ const visibleOptions = computed(() =>
         <div class="pcl-button-row pcl-button-row-fill pcl-button-row-spaced">
           <PButton
             style="min-width: 140px; padding: 0px 13px"
-            @click="showUnavailable"
+            @click="importConfig"
             type="tint"
             >{{ pclText('Instance.Export.Advanced.ImportConfig') }}</PButton
           >
-          <PButton style="min-width: 140px; padding: 0px 13px" @click="showUnavailable">{{
+          <PButton style="min-width: 140px; padding: 0px 13px" @click="exportConfig">{{
             pclText('Instance.Export.Advanced.ExportConfig')
           }}</PButton>
         </div>

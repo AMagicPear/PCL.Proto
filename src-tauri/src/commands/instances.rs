@@ -143,6 +143,41 @@ pub async fn get_instance_launch_count(
 }
 
 #[tauri::command]
+pub async fn get_total_launch_count(
+    state: State<'_, Arc<Mutex<AppState>>>,
+) -> Result<u64, String> {
+    let repositories = state.lock().await.repositories.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut total = 0u64;
+        let mut seen = std::collections::HashSet::new();
+        for repo in repositories {
+            let versions_dir = repo.path.join("versions");
+            let Ok(entries) = std::fs::read_dir(&versions_dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_dir() {
+                    continue;
+                }
+                let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+                if !seen.insert(canonical) {
+                    continue;
+                }
+                if let Ok(count) = ConfigManager::instance()
+                    .read_instance(&path, |config| config.get("VersionLaunchCount", 0u64))
+                {
+                    total = total.saturating_add(count);
+                }
+            }
+        }
+        total
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub async fn set_instance_description(
     instance_directory: std::path::PathBuf,
     description: String,

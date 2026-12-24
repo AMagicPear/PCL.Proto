@@ -15,11 +15,15 @@ import PTextBox from '@/components/widget/PTextBox.vue'
 import { openExternal } from '@/util/externalLink'
 import { open } from '@tauri-apps/plugin-dialog'
 import sideTip from '@/composables/sideTip'
+import { useInitializeAction } from '@/composables/navAction'
 withDefaults(defineProps<{ hasBackground?: boolean; hasMusic?: boolean }>(), {
   hasBackground: false,
   hasMusic: false,
 })
 const values = toRef(appearance, 'values')
+useInitializeAction('Setup.Left.Reset.Ui.Message', () => {
+  appearance.reset()
+})
 function editHomepage() {
   void router.push('/homepageeditor')
 }
